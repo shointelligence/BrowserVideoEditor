@@ -1,0 +1,963 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Browser Video Editor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d0e11;
+  --panel: #161820;
+  --panel-2: #1e2129;
+  --line: #2a2e39;
+  --fg: #e8eaf0;
+  --muted: #8b91a1;
+  --accent: #7c5cff;
+  --playhead: #ffd166;
+  --danger: #e0546b;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 Inter, "Noto Sans JP", system-ui, sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+button, input, select, textarea { font: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-block: 12px;
+  min-width: 0;
+}
+.topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.brand { font-weight: 700; margin-right: auto; letter-spacing: .02em; }
+.btn {
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.sm { padding: 4px 8px; font-size: 12px; }
+
+.upper {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 260px;
+  gap: 12px;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.panel > h2 {
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.bin { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.drop {
+  border: 1.5px dashed var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  text-align: center;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+.drop:hover { border-color: var(--accent); color: var(--fg); }
+.media-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  min-width: 0;
+}
+.media-item .meta { flex: 1; min-width: 0; }
+.media-item .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.media-item .sub { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tag { font-size: 11px; padding: 0 6px; border-radius: 4px; color: #fff; white-space: nowrap; }
+
+.preview { min-width: 0; }
+.screen { flex: 1 1 auto; min-height: 0; position: relative; background: #000; overflow: hidden; }
+.screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.screen .empty {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 16px;
+  text-align: center; color: var(--muted); pointer-events: none;
+}
+.transport {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  border-top: 1px solid var(--line); flex-wrap: wrap;
+}
+.time { font-variant-numeric: tabular-nums; color: var(--muted); margin-left: 8px; margin-right: auto; }
+.zoom { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.zoom input { width: 110px; accent-color: var(--accent); }
+
+.insp { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 0; }
+.frow { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+.frow input, .frow select, .frow textarea {
+  background: var(--panel-2); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 8px; width: 100%; min-width: 0;
+}
+.frow input[type=range] { padding: 0; accent-color: var(--accent); }
+.frow input[type=color] { height: 32px; padding: 2px; }
+.frow textarea { min-height: 64px; resize: vertical; }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
+.ttl { font-weight: 600; word-break: break-all; }
+
+.timeline { flex: 0 0 auto; height: 270px; }
+.tl-tools {
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted);
+}
+.tl-tools .spacer { flex: 1; }
+.tl-body { flex: 1; min-height: 0; display: flex; }
+.labels { width: 84px; flex: none; background: var(--panel); border-right: 1px solid var(--line); }
+.labels .lspacer { height: 28px; border-bottom: 1px solid var(--line); }
+.labels .ll {
+  display: flex; align-items: center; padding: 0 10px; font-size: 12px;
+  color: var(--muted); border-bottom: 1px solid var(--line);
+}
+.tl-scroll { flex: 1; min-width: 0; overflow: auto; position: relative; }
+.tl-inner { position: relative; min-height: 100%; }
+.ruler { position: relative; height: 28px; border-bottom: 1px solid var(--line); }
+.tick {
+  position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line);
+  padding: 4px 0 0 4px; font-size: 11px; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.lane { position: relative; border-bottom: 1px solid var(--line); background: #13151b; }
+.clip {
+  position: absolute; top: 4px; bottom: 4px; border-radius: 6px;
+  padding: 3px 10px; overflow: hidden; color: #fff; cursor: grab;
+  border: 2px solid transparent; user-select: none; touch-action: none;
+  box-sizing: border-box; min-width: 6px;
+}
+.clip.sel { border-color: var(--playhead); }
+.clip .cname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: 12px; }
+.clip .cdur { font-size: 11px; opacity: .85; font-variant-numeric: tabular-nums; }
+.clip .h { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; background: rgba(255,255,255,.18); }
+.clip .h.l { left: 0; }
+.clip .h.r { right: 0; }
+.playhead {
+  position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+  background: var(--playhead); pointer-events: none; z-index: 2;
+}
+.playhead::before {
+  content: ""; position: absolute; top: 0; left: -5px;
+  border: 6px solid transparent; border-top: 8px solid var(--playhead); border-bottom: 0;
+}
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--fg);
+  padding: 8px 14px; border-radius: 8px; opacity: 0; pointer-events: none;
+  transition: opacity .2s, transform .2s; max-width: calc(100% - 32px); font-size: 13px;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (max-width: 900px) {
+  .app { height: auto; min-height: 100%; }
+  .upper { flex: none; grid-template-columns: minmax(0, 1fr); }
+  .bin { max-height: 200px; }
+  .screen { flex: none; aspect-ratio: 16 / 9; }
+  .timeline { height: 290px; }
+  .brand { width: 100%; }
+}
+</style>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">Video Editor</div>
+    <button class="btn" id="btnImport">素材を追加</button>
+    <input type="file" id="file" accept="video/*,audio/*,image/*" multiple hidden>
+    <button class="btn" id="btnText">テキスト追加</button>
+    <button class="btn" id="btnSplit" title="S キー">分割</button>
+    <button class="btn" id="btnDup" title="Ctrl+D">複製</button>
+    <button class="btn" id="btnDel" title="Delete キー">削除</button>
+    <button class="btn" id="btnUndo" title="Ctrl+Z">元に戻す</button>
+    <button class="btn" id="btnRedo" title="Ctrl+Shift+Z">やり直す</button>
+    <button class="btn primary" id="btnExport" disabled>WebM で書き出し</button>
+  </header>
+
+  <div class="upper">
+    <section class="panel">
+      <h2>素材</h2>
+      <div class="bin">
+        <div class="drop" id="drop">動画・音声・画像をドロップ<br>またはクリックして選択</div>
+        <div id="mediaList"></div>
+      </div>
+    </section>
+
+    <section class="panel preview">
+      <h2>プレビュー</h2>
+      <div class="screen">
+        <canvas id="cv" width="1280" height="720"></canvas>
+        <div id="empty" class="empty">素材を追加して、タイムラインに並べてください</div>
+      </div>
+      <div class="transport">
+        <button class="btn primary" id="play" aria-label="再生・一時停止">▶</button>
+        <button class="btn" id="btnStart">先頭へ</button>
+        <span class="time" id="time">00:00.00 / 00:00.00</span>
+        <button class="btn" id="btnTrimHead" title="[ キー">ここまでカット</button>
+        <button class="btn" id="btnTrimTail" title="] キー">ここからカット</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>プロパティ</h2>
+      <div class="insp" id="insp"></div>
+    </section>
+  </div>
+
+  <section class="panel timeline">
+    <div class="tl-tools">
+      <span>ドラッグで移動、両端のつまみで長さ変更</span>
+      <span class="spacer"></span>
+      <label class="zoom">拡大 <input type="range" id="zoom" min="20" max="200" value="60"></label>
+    </div>
+    <div class="tl-body">
+      <div class="labels">
+        <div class="lspacer"></div>
+        <div class="ll" data-lane="text">テキスト</div>
+        <div class="ll" data-lane="video">映像</div>
+        <div class="ll" data-lane="audio">音声</div>
+      </div>
+      <div class="tl-scroll" id="tlScroll">
+        <div class="tl-inner" id="tlInner">
+          <div class="ruler" id="ruler"></div>
+          <div id="lanes"></div>
+          <div class="playhead" id="playhead"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const W = 1280, H = 720;
+const LANES = ['text', 'video', 'audio'];
+const LANE_H = { text: 44, video: 60, audio: 60 };
+const COLORS = { video: '#3b4d7a', audio: '#2f6b57', image: '#6b4d7a', text: '#8a5a2b' };
+const KIND = { video: '動画', audio: '音声', image: '画像' };
+const IMG_DUR = 5;
+
+const S = { media: [], clips: [], selected: null, playhead: 0, playing: false, zoom: 60, seq: 1, exporting: null };
+const hist = { undo: [], redo: [] };
+const pool = {};        // clipId -> { el, gain, want }
+const imgCache = {};    // mediaId -> Image
+let actx = null, recDest = null, DL = null;
+let scrubbing = false, drag = null, lastTs = null, toastTimer = null;
+
+const nid = (p) => p + (S.seq++);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const r1 = (v) => Math.round(v * 10) / 10;
+const fmt = (s) => {
+  s = Math.max(0, s);
+  const m = Math.floor(s / 60), r = s - m * 60;
+  return String(m).padStart(2, '0') + ':' + r.toFixed(2).padStart(5, '0');
+};
+const fmtShort = (t) => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+const mediaOf = (c) => S.media.find((m) => m.id === c.mid);
+const srcLimited = (c) => { const m = mediaOf(c); return !!m && m.kind !== 'image'; };
+const totalLen = () => S.clips.reduce((mx, c) => Math.max(mx, c.start + c.dur), 0);
+const selClip = () => S.clips.find((c) => c.id === S.selected) || null;
+const activeIn = (lane, t) => S.clips.filter((c) => c.lane === lane && t >= c.start && t < c.start + c.dur);
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+/* ---------- history ---------- */
+function snapshot() {
+  hist.undo.push(JSON.stringify(S.clips));
+  if (hist.undo.length > 100) hist.undo.shift();
+  hist.redo = [];
+}
+function undo() {
+  if (!hist.undo.length) return toast('これ以上戻せません');
+  hist.redo.push(JSON.stringify(S.clips));
+  S.clips = JSON.parse(hist.undo.pop());
+  if (!selClip()) S.selected = null;
+  renderAll();
+}
+function redo() {
+  if (!hist.redo.length) return toast('やり直せる操作がありません');
+  hist.undo.push(JSON.stringify(S.clips));
+  S.clips = JSON.parse(hist.redo.pop());
+  if (!selClip()) S.selected = null;
+  renderAll();
+}
+function mutate(fn) { snapshot(); fn(); renderAll(); }
+
+/* ---------- media bin ---------- */
+function addFiles(files) {
+  let n = 0;
+  for (const f of files) {
+    const kind = f.type.startsWith('video/') ? 'video'
+      : f.type.startsWith('audio/') ? 'audio'
+      : f.type.startsWith('image/') ? 'image' : null;
+    if (!kind) continue;
+    const m = {
+      id: nid('m'), name: f.name, kind, url: URL.createObjectURL(f),
+      duration: kind === 'image' ? IMG_DUR : 0,
+      ready: kind === 'image', error: false
+    };
+    S.media.push(m);
+    n++;
+    if (!m.ready) probe(m);
+  }
+  if (!n) toast('対応していないファイルです（動画・音声・画像のみ）');
+  renderAll();
+}
+function probe(m) {
+  const el = document.createElement(m.kind);
+  el.preload = 'metadata';
+  const done = (ok) => {
+    const d = el.duration;
+    m.duration = ok && isFinite(d) && d > 0 ? d : IMG_DUR;
+    m.ready = true;
+    m.error = !ok;
+    el.removeAttribute('src');
+    el.load();
+    renderAll();
+  };
+  el.onloadedmetadata = () => done(true);
+  el.onerror = () => done(false);
+  el.src = m.url;
+}
+function addMediaClip(mid) {
+  const m = S.media.find((x) => x.id === mid);
+  if (!m || !m.ready || m.error) return;
+  const lane = m.kind === 'audio' ? 'audio' : 'video';
+  const c = { id: nid('c'), lane, mid, start: r1(S.playhead), inPt: 0, dur: m.duration, volume: 1 };
+  mutate(() => { S.clips.push(c); S.selected = c.id; });
+}
+function addText() {
+  const c = { id: nid('c'), lane: 'text', start: r1(S.playhead), inPt: 0, dur: 3, volume: 1,
+    text: 'テキスト', size: 72, color: '#ffffff', pos: 'bottom' };
+  mutate(() => { S.clips.push(c); S.selected = c.id; });
+}
+
+function renderBin() {
+  const list = $('#mediaList');
+  list.innerHTML = '';
+  for (const m of S.media) {
+    const row = document.createElement('div');
+    row.className = 'media-item';
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.style.background = COLORS[m.kind];
+    tag.textContent = KIND[m.kind];
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const nm = document.createElement('div'); nm.className = 'name'; nm.textContent = m.name;
+    const sub = document.createElement('div'); sub.className = 'sub';
+    sub.textContent = !m.ready ? '読み込み中…' : m.error ? '読み込みエラー' : fmt(m.duration);
+    meta.append(nm, sub);
+    const btn = document.createElement('button');
+    btn.className = 'btn sm';
+    btn.textContent = '追加';
+    btn.disabled = !m.ready || m.error;
+    btn.onclick = () => addMediaClip(m.id);
+    row.append(tag, meta, btn);
+    list.appendChild(row);
+  }
+}
+
+/* ---------- clip editing ---------- */
+function splitAt() {
+  const c = selClip();
+  if (!c) return toast('分割するクリップを選択してください');
+  const off = S.playhead - c.start;
+  if (off <= 0.05 || off >= c.dur - 0.05) return toast('再生ヘッドを選択クリップの途中に置いてください');
+  mutate(() => {
+    const b = { ...c, id: nid('c'), start: r1(S.playhead), inPt: c.inPt + off, dur: r1(c.dur - off) };
+    c.dur = r1(off);
+    S.clips.splice(S.clips.indexOf(c) + 1, 0, b);
+    S.selected = b.id;
+  });
+}
+function duplicate() {
+  const c = selClip();
+  if (!c) return toast('複製するクリップを選択してください');
+  mutate(() => {
+    const d = { ...c, id: nid('c'), start: r1(c.start + c.dur) };
+    S.clips.splice(S.clips.indexOf(c) + 1, 0, d);
+    S.selected = d.id;
+  });
+}
+function deleteSel() {
+  const c = selClip();
+  if (!c) return toast('削除するクリップを選択してください');
+  mutate(() => { S.clips.splice(S.clips.indexOf(c), 1); S.selected = null; });
+}
+function trimHead() {
+  const c = selClip();
+  if (!c) return toast('クリップを選択してください');
+  const off = S.playhead - c.start;
+  if (off <= 0.05 || off >= c.dur - 0.05) return toast('再生ヘッドを選択クリップの途中に置いてください');
+  mutate(() => { c.inPt += off; c.start = r1(S.playhead); c.dur = r1(c.dur - off); });
+}
+function trimTail() {
+  const c = selClip();
+  if (!c) return toast('クリップを選択してください');
+  const off = S.playhead - c.start;
+  if (off <= 0.05 || off >= c.dur) return toast('再生ヘッドを選択クリップの途中に置いてください');
+  mutate(() => { c.dur = r1(off); });
+}
+function editProp(id, patch) {
+  const c = S.clips.find((x) => x.id === id);
+  if (!c) return;
+  snapshot();
+  Object.assign(c, patch);
+  if (srcLimited(c)) {
+    const m = mediaOf(c);
+    c.dur = clamp(c.dur, 0.1, Math.max(0.1, m.duration - c.inPt));
+  }
+  c.start = Math.max(0, c.start);
+  c.dur = Math.max(0.1, c.dur);
+  renderAll();
+}
+
+/* ---------- timeline ---------- */
+function renderTimeline() {
+  const total = Math.max(totalLen() + 10, 60);
+  const Wd = Math.max(total * S.zoom, $('#tlScroll').clientWidth);
+  $('#tlInner').style.width = Wd + 'px';
+
+  const step = [1, 2, 5, 10, 15, 30, 60].find((s) => s * S.zoom >= 70) || 60;
+  const ruler = $('#ruler');
+  ruler.innerHTML = '';
+  ruler.style.width = Wd + 'px';
+  for (let t = 0; t * S.zoom <= Wd; t += step) {
+    const tk = document.createElement('div');
+    tk.className = 'tick';
+    tk.style.left = (t * S.zoom) + 'px';
+    tk.textContent = fmtShort(t);
+    ruler.appendChild(tk);
+  }
+  ruler.addEventListener('pointerdown', (e) => { scrubbing = true; scrubTo(e); });
+
+  const lanes = $('#lanes');
+  lanes.innerHTML = '';
+  for (const lane of LANES) {
+    const row = document.createElement('div');
+    row.className = 'lane';
+    row.style.height = LANE_H[lane] + 'px';
+    row.style.width = Wd + 'px';
+    row.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.clip')) return;
+      scrubbing = true;
+      scrubTo(e);
+    });
+    for (const c of S.clips) if (c.lane === lane) row.appendChild(clipEl(c));
+    lanes.appendChild(row);
+  }
+  document.querySelectorAll('.labels .ll').forEach((el) => { el.style.height = LANE_H[el.dataset.lane] + 'px'; });
+  updatePlayhead(false);
+}
+
+function clipEl(c) {
+  const m = mediaOf(c);
+  const el = document.createElement('div');
+  el.className = 'clip' + (c.id === S.selected ? ' sel' : '');
+  el.style.left = (c.start * S.zoom) + 'px';
+  el.style.width = Math.max(6, c.dur * S.zoom) + 'px';
+  el.style.background = COLORS[c.lane === 'text' ? 'text' : m.kind];
+  const nm = document.createElement('div');
+  nm.className = 'cname';
+  nm.textContent = c.lane === 'text' ? ((c.text || '').split('\n')[0] || 'テキスト') : m.name;
+  const du = document.createElement('div');
+  du.className = 'cdur';
+  du.textContent = fmt(c.dur);
+  const hl = document.createElement('div'); hl.className = 'h l';
+  const hr = document.createElement('div'); hr.className = 'h r';
+  el.append(nm, du, hl, hr);
+
+  el.addEventListener('pointerdown', (e) => { e.stopPropagation(); beginDrag(e, 'move', c); });
+  hl.addEventListener('pointerdown', (e) => { e.stopPropagation(); beginDrag(e, 'l', c); });
+  hr.addEventListener('pointerdown', (e) => { e.stopPropagation(); beginDrag(e, 'r', c); });
+  return el;
+}
+
+function beginDrag(e, mode, c) {
+  S.selected = c.id;
+  drag = {
+    mode, id: c.id, x0: e.clientX,
+    start0: c.start, dur0: c.dur, inPt0: c.inPt,
+    snap: JSON.stringify(S.clips)
+  };
+  renderTimeline();
+}
+
+function scrubTo(e) {
+  const r = $('#tlInner').getBoundingClientRect();
+  S.playhead = clamp((e.clientX - r.left) / S.zoom, 0, Math.max(0, totalLen()));
+  sync();
+  updateTime();
+  updatePlayhead(false);
+}
+
+window.addEventListener('pointermove', (e) => {
+  if (scrubbing) { scrubTo(e); return; }
+  if (!drag) return;
+  const c = S.clips.find((x) => x.id === drag.id);
+  if (!c) return;
+  const dx = (e.clientX - drag.x0) / S.zoom;
+  const limited = srcLimited(c);
+  if (drag.mode === 'move') {
+    c.start = Math.max(0, r1(drag.start0 + dx));
+  } else if (drag.mode === 'l') {
+    const lo = Math.max(0, limited ? drag.start0 - drag.inPt0 : 0);
+    const hi = drag.start0 + drag.dur0 - 0.1;
+    const ns = r1(clamp(drag.start0 + dx, lo, hi));
+    const delta = ns - drag.start0;
+    c.start = ns;
+    c.dur = r1(drag.dur0 - delta);
+    if (limited) c.inPt = Math.max(0, r1(drag.inPt0 + delta));
+  } else if (drag.mode === 'r') {
+    const maxD = limited ? mediaOf(c).duration - drag.inPt0 : Infinity;
+    c.dur = r1(clamp(drag.dur0 + dx, 0.1, Math.max(0.1, maxD)));
+  }
+  renderTimeline();
+  renderInspector();
+  updateTime();
+});
+
+window.addEventListener('pointerup', () => {
+  scrubbing = false;
+  if (drag) {
+    if (JSON.stringify(S.clips) !== drag.snap) {
+      hist.undo.push(drag.snap);
+      if (hist.undo.length > 100) hist.undo.shift();
+      hist.redo = [];
+    }
+    drag = null;
+    renderAll();
+  }
+});
+
+function updatePlayhead(follow) {
+  const x = S.playhead * S.zoom;
+  $('#playhead').style.left = x + 'px';
+  if (follow) {
+    const sc = $('#tlScroll');
+    const w = sc.clientWidth;
+    if (x < sc.scrollLeft + 40 || x > sc.scrollLeft + w - 80) sc.scrollLeft = Math.max(0, x - 120);
+  }
+}
+
+/* ---------- inspector ---------- */
+function field(label, input) {
+  const l = document.createElement('label');
+  l.className = 'frow';
+  const s = document.createElement('span');
+  s.textContent = label;
+  l.append(s, input);
+  return l;
+}
+function numInput(val, step, min, onCommit) {
+  const i = document.createElement('input');
+  i.type = 'number'; i.step = String(step); i.min = String(min); i.value = String(r1(val));
+  i.onchange = () => { const v = parseFloat(i.value); if (!isNaN(v)) onCommit(v); };
+  return i;
+}
+
+function renderInspector() {
+  const box = $('#insp');
+  box.innerHTML = '';
+  const c = selClip();
+  if (!c) {
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = 'クリップを選択すると、開始位置・長さ・音量・文字の内容を編集できます。';
+    box.appendChild(p);
+    return;
+  }
+  const m = mediaOf(c);
+  const title = document.createElement('div');
+  title.className = 'ttl';
+  title.textContent = c.lane === 'text' ? 'テキスト' : m.name;
+  box.appendChild(title);
+
+  box.appendChild(field('開始（秒）', numInput(c.start, 0.1, 0, (v) => editProp(c.id, { start: v }))));
+  box.appendChild(field('長さ（秒）', numInput(c.dur, 0.1, 0.1, (v) => editProp(c.id, { dur: v }))));
+
+  if (c.lane !== 'text') {
+    const range = document.createElement('input');
+    range.type = 'range'; range.min = '0'; range.max = '200'; range.step = '1';
+    range.value = String(Math.round(c.volume * 100));
+    const out = document.createElement('span');
+    out.textContent = Math.round(c.volume * 100) + '%';
+    range.oninput = () => {
+      const v = +range.value / 100;
+      out.textContent = Math.round(v * 100) + '%';
+      const e = pool[c.id];
+      if (e) e.gain.gain.value = v;
+    };
+    range.onchange = () => editProp(c.id, { volume: +range.value / 100 });
+    const wrap = field('音量', range);
+    wrap.appendChild(out);
+    box.appendChild(wrap);
+    return;
+  }
+
+  const ta = document.createElement('textarea');
+  ta.value = c.text || '';
+  ta.onchange = () => editProp(c.id, { text: ta.value });
+  box.appendChild(field('テキスト', ta));
+
+  const size = document.createElement('input');
+  size.type = 'range'; size.min = '16'; size.max = '160'; size.step = '1'; size.value = String(c.size || 72);
+  size.onchange = () => editProp(c.id, { size: +size.value });
+  box.appendChild(field('文字サイズ', size));
+
+  const color = document.createElement('input');
+  color.type = 'color'; color.value = c.color || '#ffffff';
+  color.onchange = () => editProp(c.id, { color: color.value });
+  box.appendChild(field('文字色', color));
+
+  const pos = document.createElement('select');
+  [['bottom', '下'], ['center', '中央'], ['top', '上']].forEach(([v, l]) => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = l;
+    if ((c.pos || 'bottom') === v) o.selected = true;
+    pos.appendChild(o);
+  });
+  pos.onchange = () => editProp(c.id, { pos: pos.value });
+  box.appendChild(field('位置', pos));
+}
+
+/* ---------- audio graph & media pool ---------- */
+function audioGraph() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    recDest = actx.createMediaStreamDestination();
+  }
+  return actx;
+}
+function entryFor(c) {
+  if (pool[c.id]) return pool[c.id];
+  const m = mediaOf(c);
+  const el = document.createElement(m.kind === 'audio' ? 'audio' : 'video');
+  el.preload = 'auto';
+  el.playsInline = true;
+  el.src = m.url;
+  const ctx = audioGraph();
+  const src = ctx.createMediaElementSource(el);
+  const gain = ctx.createGain();
+  gain.gain.value = c.volume;
+  src.connect(gain);
+  gain.connect(ctx.destination);
+  gain.connect(recDest);
+  const ent = { el, gain, want: 0 };
+  el.addEventListener('loadedmetadata', () => { el.currentTime = ent.want; });
+  pool[c.id] = ent;
+  return ent;
+}
+function pauseAll() { for (const k in pool) pool[k].el.pause(); }
+
+function sync() {
+  const t = S.playhead;
+  for (const id of Object.keys(pool)) {
+    if (!S.clips.find((c) => c.id === id)) {
+      pool[id].el.pause();
+      pool[id].gain.disconnect();
+      delete pool[id];
+    }
+  }
+  for (const c of S.clips) {
+    if (c.lane === 'text') continue;
+    const m = mediaOf(c);
+    if (!m || m.kind === 'image') continue;
+    const act = t >= c.start && t < c.start + c.dur;
+    if (!act) { if (pool[c.id]) pool[c.id].el.pause(); continue; }
+    const e = entryFor(c);
+    e.gain.gain.value = c.volume;
+    const target = c.inPt + (t - c.start);
+    e.want = target;
+    if (e.el.readyState >= 1 && (Math.abs(e.el.currentTime - target) > 0.3 || !S.playing)) {
+      e.el.currentTime = target;
+    }
+    if (S.playing) { if (e.el.paused) e.el.play().catch(() => {}); }
+    else if (!e.el.paused) e.el.pause();
+  }
+}
+
+/* ---------- canvas render ---------- */
+const cv = $('#cv');
+const cx = cv.getContext('2d');
+
+function imgFor(m) {
+  if (!imgCache[m.id]) { const im = new Image(); im.src = m.url; imgCache[m.id] = im; }
+  return imgCache[m.id];
+}
+function drawText(c) {
+  const lines = (c.text || '').split('\n');
+  const size = c.size || 72;
+  const lh = size * 1.25;
+  const y0 = c.pos === 'top' ? size * 1.1
+    : c.pos === 'center' ? H / 2 - (lines.length - 1) * lh / 2
+    : H - size * 0.9 - (lines.length - 1) * lh;
+  cx.font = '700 ' + size + 'px "Noto Sans JP", Inter, sans-serif';
+  cx.textAlign = 'center';
+  cx.textBaseline = 'middle';
+  cx.lineJoin = 'round';
+  cx.lineWidth = Math.max(4, size / 8);
+  cx.strokeStyle = 'rgba(0,0,0,.85)';
+  cx.fillStyle = c.color || '#ffffff';
+  lines.forEach((ln, i) => {
+    const y = y0 + i * lh;
+    cx.strokeText(ln, W / 2, y);
+    cx.fillText(ln, W / 2, y);
+  });
+}
+function drawFrame() {
+  const t = S.playhead;
+  cx.fillStyle = '#000';
+  cx.fillRect(0, 0, W, H);
+  const vid = activeIn('video', t).at(-1);
+  if (vid) {
+    const m = mediaOf(vid);
+    let src = null, sw = 0, sh = 0;
+    if (m.kind === 'video') {
+      const e = pool[vid.id];
+      if (e && e.el.readyState >= 2) { src = e.el; sw = e.el.videoWidth; sh = e.el.videoHeight; }
+    } else if (m.kind === 'image') {
+      const im = imgFor(m);
+      if (im.complete && im.naturalWidth) { src = im; sw = im.naturalWidth; sh = im.naturalHeight; }
+    }
+    if (src && sw && sh) {
+      const k = Math.min(W / sw, H / sh);
+      cx.drawImage(src, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k);
+    }
+  }
+  for (const c of activeIn('text', t)) drawText(c);
+  requestAnimationFrame(drawFrame);
+}
+
+/* ---------- playback ---------- */
+function updateTime() {
+  $('#time').textContent = fmt(S.playhead) + ' / ' + fmt(totalLen());
+  $('#empty').hidden = S.clips.length > 0;
+}
+
+function togglePlay(force) {
+  const total = totalLen();
+  if (!total) return toast('タイムラインにクリップがありません');
+  const next = force !== undefined ? force : !S.playing;
+  if (next) {
+    audioGraph();
+    actx.resume().catch(() => {});
+    if (S.playhead >= total - 0.02) S.playhead = 0;
+  }
+  if (!next && S.exporting) { S.exporting.rec.stop(); }
+  S.playing = next;
+  lastTs = null;
+  $('#play').textContent = S.playing ? '❚❚' : '▶';
+  if (S.playing) requestAnimationFrame(tick);
+  else pauseAll();
+  sync();
+  updateTime();
+  updatePlayhead(false);
+}
+
+function tick(ts) {
+  if (!S.playing) return;
+  if (lastTs === null) lastTs = ts;
+  S.playhead += (ts - lastTs) / 1000;
+  lastTs = ts;
+  const total = totalLen();
+  if (S.playhead >= total) {
+    S.playhead = total;
+    togglePlay(false);
+    return;
+  }
+  sync();
+  updateTime();
+  updatePlayhead(true);
+  requestAnimationFrame(tick);
+}
+
+function seek(t, follow) {
+  S.playhead = clamp(t, 0, totalLen());
+  sync();
+  updateTime();
+  updatePlayhead(!!follow);
+}
+
+/* ---------- export ---------- */
+async function exportWebM() {
+  if (S.exporting) return;
+  if (S.playing) togglePlay(false);
+  if (!totalLen()) return toast('タイムラインにクリップがありません');
+  if (!DL) return toast('この環境では書き出せません');
+  audioGraph();
+  actx.resume().catch(() => {});
+  const stream = new MediaStream([
+    ...cv.captureStream(30).getVideoTracks(),
+    ...recDest.stream.getAudioTracks()
+  ]);
+  const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+    .find((x) => window.MediaRecorder && MediaRecorder.isTypeSupported(x));
+  const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    S.exporting = null;
+    setExportUI(false);
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    try {
+      await DL.save({ filename: 'edit-' + stamp + '.webm', data: blob });
+      toast('書き出しを保存しました');
+    } catch (err) {
+      const code = err && err.code;
+      toast(code === 'declined' ? '保存がキャンセルされました'
+        : code === 'too_large' ? 'ファイルが大きすぎます'
+        : '保存できませんでした');
+    }
+  };
+  S.exporting = { rec };
+  setExportUI(true);
+  rec.start(1000);
+  S.playhead = 0;
+  togglePlay(true);
+  toast('書き出し中です。タイムラインの長さ分かかります');
+}
+function setExportUI(on) {
+  const b = $('#btnExport');
+  b.textContent = on ? '書き出し中…' : 'WebM で書き出し';
+  b.disabled = on || !DL;
+}
+
+/* ---------- ui state ---------- */
+function updateButtons() {
+  const c = selClip();
+  const idx = c ? S.clips.indexOf(c) : -1;
+  $('#btnSplit').disabled = !c;
+  $('#btnDup').disabled = !c;
+  $('#btnDel').disabled = !c;
+  $('#btnTrimHead').disabled = !c;
+  $('#btnTrimTail').disabled = !c;
+  $('#btnUndo').disabled = !hist.undo.length;
+  $('#btnRedo').disabled = !hist.redo.length;
+  $('#btnStart').disabled = !S.clips.length;
+  $('#play').disabled = !S.clips.length;
+  $('#btnExport').disabled = !DL || !!S.exporting || !S.clips.length;
+  void idx;
+}
+
+function renderAll() {
+  renderBin();
+  renderTimeline();
+  renderInspector();
+  sync();
+  updateTime();
+  updateButtons();
+}
+
+/* ---------- events ---------- */
+$('#btnImport').onclick = () => $('#file').click();
+$('#drop').onclick = () => $('#file').click();
+$('#file').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; };
+$('#btnText').onclick = addText;
+$('#btnSplit').onclick = splitAt;
+$('#btnDup').onclick = duplicate;
+$('#btnDel').onclick = deleteSel;
+$('#btnUndo').onclick = undo;
+$('#btnRedo').onclick = redo;
+$('#btnTrimHead').onclick = trimHead;
+$('#btnTrimTail').onclick = trimTail;
+$('#play').onclick = () => togglePlay();
+$('#btnStart').onclick = () => seek(0, true);
+$('#btnExport').onclick = exportWebM;
+$('#zoom').oninput = (e) => {
+  S.zoom = +e.target.value;
+  renderTimeline();
+  updatePlayhead(false);
+};
+
+const dropZone = $('#drop');
+['dragenter', 'dragover'].forEach((t) => dropZone.addEventListener(t, () => dropZone.classList.add('over')));
+['dragleave', 'drop'].forEach((t) => dropZone.addEventListener(t, () => dropZone.classList.remove('over')));
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches && e.target.matches('input[type=text], input[type=number], textarea, select')) return;
+  const mod = e.ctrlKey || e.metaKey;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (mod) {
+    if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (k === 'y') { e.preventDefault(); redo(); }
+    else if (k === 'd') { e.preventDefault(); duplicate(); }
+    return;
+  }
+  if (e.altKey) return;
+  if (k === ' ') {
+    e.preventDefault();
+    if (e.target.tagName === 'BUTTON') e.target.blur();
+    togglePlay();
+  } else if (k === 's') { e.preventDefault(); splitAt(); }
+  else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSel(); }
+  else if (k === '[') { trimHead(); }
+  else if (k === ']') { trimTail(); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); seek(S.playhead - (e.shiftKey ? 1 : 0.1), true); }
+  else if (k === 'ArrowRight') { e.preventDefault(); seek(S.playhead + (e.shiftKey ? 1 : 0.1), true); }
+  else if (k === 'Home') { e.preventDefault(); seek(0, true); }
+});
+
+/* ---------- boot ---------- */
+(async () => {
+  try {
+    DL = (await (window.claude && window.claude.use ? window.claude.use('downloads') : null)) || null;
+  } catch (e) {
+    DL = null;
+  }
+  updateButtons();
+})();
+
+renderAll();
+requestAnimationFrame(drawFrame);
+</script>
+
+</body></html>
